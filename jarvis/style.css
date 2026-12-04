@@ -148,7 +148,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
 /* Tab bar */
 .tabbar {
   position: fixed; bottom: 0; left: 0; right: 0; z-index: 5;
-  display: grid; grid-template-columns: repeat(5, 1fr);
+  display: grid; grid-auto-flow: column; grid-auto-columns: 1fr;
   padding-bottom: env(safe-area-inset-bottom);
   background: rgba(11, 16, 32, 0.92); backdrop-filter: blur(10px);
   border-top: 1px solid var(--line);
@@ -305,3 +305,23 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
 .goal-log {
   display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden;
 }
+
+/* ---------- apps, people, documents ---------- */
+.app-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.app-tile {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  aspect-ratio: 1; padding: 6px; border-radius: 16px;
+  background: var(--panel); border: 1px solid var(--line); color: var(--text);
+}
+.app-tile:active { border-color: var(--cyan); background: var(--cyan-dim); }
+.app-emoji { font-size: 26px; line-height: 1; }
+.app-name { font-size: 11px; text-align: center; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.step-warn {
+  margin-left: auto; flex-shrink: 0; font-size: 10px; letter-spacing: 0.04em; text-transform: uppercase;
+  color: var(--amber); border: 1px solid var(--amber); border-radius: 999px; padding: 1px 6px;
+}
+/* Four actions beside a name only fit if they are square. */
+.btn-icon { min-width: 40px; padding: 0; font-size: 15px; }
+.icon-row { gap: 6px; }
+/* Six tabs: the longest label is "Settings", so give it room to sit on one line. */
+.tabbar button span { font-size: 9px; letter-spacing: 0; max-width: 100%; overflow: hidden; }

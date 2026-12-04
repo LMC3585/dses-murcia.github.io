@@ -13,7 +13,8 @@ export const KEYS = {
 
 export const SETTINGS_DEFAULTS = {
   name: 'Jarvis', url: '', token: '', agentId: '', language: 'en', speak: true,
-  scopeDevices: true, todoEntity: '', supabaseUrl: '', supabaseKey: '', workspace: '',
+  scopeDevices: true, todoEntity: '', notifyEntity: '',
+  supabaseUrl: '', supabaseKey: '', workspace: '',
 };
 
 /* Read JSON. Objects are merged over the fallback so new settings keys appear

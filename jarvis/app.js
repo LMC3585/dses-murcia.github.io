@@ -7,6 +7,7 @@ import * as agents from './lib/agents.js';
 import * as skills from './lib/skills.js';
 import * as goals from './lib/goals.js';
 import * as team from './lib/team.js';
+import * as actions from './lib/actions.js';
 import { $, $$, el, btn, toast, sheet, confirmSheet, emptyNote } from './lib/ui.js';
 
 const POLL_MS = 5000;
@@ -288,11 +289,24 @@ async function send(text) {
   if (skill) {
     pushMessage(agent.id, `Running ${skill.emoji} ${skill.name}…`, 'bot');
     try {
-      const n = await skills.run(skill, { speak });
+      const n = await skills.run(skill, { speak, runAction });
       pushMessage(agent.id, `${skill.name} done (${n} step${n === 1 ? '' : 's'}).`, 'bot');
       speak(`${skill.name} done.`);
       renderSkills();
       refresh();
+    } catch (err) {
+      pushMessage(agent.id, err.message, 'bot', true);
+    }
+    return;
+  }
+
+  // Phone commands ("open Gmail", "email Nassima") are handled here rather than
+  // sent to the agent, which has no way to reach the phone.
+  const action = actions.parseCommand(text);
+  if (action) {
+    try {
+      const msg = await runAction(action);
+      if (msg) { pushMessage(agent.id, msg, 'bot'); speak(msg); }
     } catch (err) {
       pushMessage(agent.id, err.message, 'bot', true);
     }
@@ -483,7 +497,7 @@ async function runSkill(id) {
   if (!s) return;
   toast(`Running ${s.name}…`);
   try {
-    const n = await skills.run(s, { speak });
+    const n = await skills.run(s, { speak, runAction });
     toast(`${s.name} done (${n} step${n === 1 ? '' : 's'}).`);
     renderSkills();
     refresh();
@@ -499,13 +513,14 @@ async function skillMenu(id) {
   const steps = el('div', 'step-list');
   s.steps.forEach((step, i) => {
     const row = el('div', 'step-row');
-    row.append(el('span', 'step-num', String(i + 1)), el('span', '', skills.describeStep(step)));
+    row.append(el('span', 'step-num', String(i + 1)), el('span', '', skills.describeStep(step, actions.describeAction)));
+    if (skills.leavesTheApp(step) && i < s.steps.length - 1) row.append(el('span', 'step-warn', 'leaves the app'));
     steps.append(row);
   });
   extra.append(el('div', 'field-label', 'Steps'), steps);
 
-  const actions = el('div', 'stack');
-  actions.append(
+  const editList = el('div', 'stack');
+  editList.append(
     btn('Add a wait', async () => {
       closeSheet();
       const v = await sheet({ title: 'Wait', fields: [{ name: 'seconds', label: 'Seconds', type: 'number', value: '5' }] });
@@ -522,6 +537,24 @@ async function skillMenu(id) {
       skills.update(id, { steps: s.steps });
       renderSkills();
     }, 'btn'),
+    btn('Add a phone action', async () => {
+      closeSheet();
+      const v = await sheet({
+        title: 'Phone action',
+        fields: [{
+          name: 'command', label: 'Command', value: '', placeholder: 'open Spotify',
+          hint: 'Written the way you would say it: "open Spotify", "whatsapp Mum saying on my way", "directions to the office".',
+        }],
+        submitLabel: 'Add',
+      });
+      if (!v) return;
+      const parsed = actions.parseCommand(v.command);
+      if (!parsed) { toast('I could not turn that into an action.', true); return; }
+      s.steps.push({ kind: 'action', action: parsed });
+      skills.update(id, { steps: s.steps });
+      renderSkills();
+      toast('Added: ' + actions.describeAction(parsed));
+    }, 'btn'),
     btn('Remove last step', () => {
       closeSheet();
       s.steps.pop();
@@ -536,7 +569,7 @@ async function skillMenu(id) {
       }
     }, 'danger'),
   );
-  extra.append(el('div', 'field-label', 'Edit'), actions);
+  extra.append(el('div', 'field-label', 'Edit'), editList);
 
   function closeSheet() { document.querySelector('.sheet-backdrop')?.remove(); }
 
@@ -768,6 +801,223 @@ function timeAgo(ts) {
   return `${Math.round(s / 86400)}d ago`;
 }
 
+// ---------- actions: apps, people, documents ----------
+/* Everything that leaves the browser goes through here, so there is one place
+ * that knows what the phone can and cannot be asked to do. */
+async function runAction(a) {
+  switch (a.kind) {
+    case 'open':
+      actions.openUrl(a.app.url);
+      return `Opening ${a.app.name}.`;
+    case 'email':
+      return composeEmail(a);
+    case 'sms':
+      actions.openUrl(actions.smsUrl(a.to, a.body));
+      return `Opening a message to ${a.name || a.to}.`;
+    case 'whatsapp':
+      actions.openUrl(actions.whatsappUrl(a.to, a.body));
+      return `Opening WhatsApp for ${a.name || a.to}.`;
+    case 'call':
+      actions.openUrl(`tel:${a.to.replace(/[^\d+]/g, '')}`);
+      return `Calling ${a.name || a.to}.`;
+    case 'maps':
+      actions.openUrl(`https://maps.google.com/?q=${encodeURIComponent(a.query)}`);
+      return `Opening directions to ${a.query}.`;
+    case 'shortcut':
+      if (actions.platform() !== 'ios') throw new Error('Shortcuts is an iPhone app; this phone does not have it.');
+      actions.openUrl(actions.shortcutUrl(a.name, a.text));
+      return `Running the "${a.name}" shortcut.`;
+    case 'doc':
+      return newDocument(a.title, a.body);
+    case 'share':
+      await actions.shareText({ title: a.title, text: a.text, url: a.url });
+      return 'Shared.';
+    default:
+      throw new Error(`I do not know how to "${a.kind}".`);
+  }
+}
+
+/* Two ways to send, and they are genuinely different. Compose hands a filled-in
+ * draft to the mail app and you tap send. Hub send goes out from Home Assistant
+ * with the phone untouched, but only to the recipient the hub is set up for. */
+async function composeEmail(a) {
+  const canHub = Boolean(state.settings.notifyEntity);
+  const v = await sheet({
+    title: `Email ${a.name || a.to || ''}`.trim(),
+    fields: [
+      { name: 'to', label: 'To', type: 'email', value: a.to || '', required: !canHub },
+      { name: 'subject', label: 'Subject', value: a.subject || '' },
+      { name: 'body', label: 'Message', type: 'textarea', rows: 6, value: a.body || '' },
+      ...(canHub ? [{
+        name: 'viaHub', label: `Send now through the hub (${state.settings.notifyEntity})`,
+        type: 'checkbox', value: false,
+        hint: 'Leave unticked to open your mail app with this filled in. Ticked, Home Assistant sends it to its configured recipient and the To field above is ignored.',
+      }] : []),
+    ],
+    submitLabel: canHub ? 'Go' : 'Open mail app',
+  });
+  if (!v) return null;
+
+  if (v.viaHub) {
+    const target = await actions.sendViaHub({
+      entityId: state.settings.notifyEntity,
+      subject: v.subject,
+      message: v.body,
+    });
+    return `Sent through ${target}.`;
+  }
+  actions.openUrl(actions.mailtoUrl({ to: v.to, subject: v.subject, body: v.body }));
+  return 'Opening your mail app with the draft.';
+}
+
+async function newDocument(title = '', body = '') {
+  const v = await sheet({
+    title: 'New document',
+    fields: [
+      { name: 'title', label: 'Title', value: title, required: true },
+      { name: 'body', label: 'Text', type: 'textarea', rows: 8, value: body,
+        hint: 'A line starting with # or ## becomes a bold heading.' },
+    ],
+    submitLabel: actions.canShare(true) ? 'Create & share' : 'Create & download',
+  });
+  if (!v) return null;
+  try {
+    const { shared, name } = await actions.shareDoc({ title: v.title, body: v.body, filename: v.title });
+    return shared ? `${name} is ready — pick Word or Docs from the share sheet.` : `${name} downloaded. Open it from Files.`;
+  } catch (err) {
+    if (err?.name === 'AbortError') return null; // user dismissed the share sheet
+    throw err;
+  }
+}
+
+function renderApps() {
+  const grid = $('#app-grid');
+  const list = actions.apps();
+  if (!list.length) {
+    grid.replaceChildren(emptyNote('No apps yet. Tap Add.'));
+  } else {
+    const frag = document.createDocumentFragment();
+    for (const a of list) {
+      const tile = btn('', () => act_open(a), 'app-tile');
+      tile.replaceChildren(el('span', 'app-emoji', a.emoji), el('span', 'app-name', a.name));
+      tile.oncontextmenu = (ev) => { ev.preventDefault(); removeAppPrompt(a); };
+      frag.append(tile);
+    }
+    grid.replaceChildren(frag);
+  }
+
+  const people = actions.people();
+  const pl = $('#people-list');
+  if (!people.length) {
+    pl.replaceChildren(emptyNote('No people yet. Add someone and you can say "email Nassima" or "call Mum".'));
+    return;
+  }
+  const frag = document.createDocumentFragment();
+  for (const p of people) {
+    const card = el('div', 'card');
+    const left = el('div');
+    left.append(el('div', 'name', p.name));
+    left.append(el('div', 'state', [p.email, p.phone].filter(Boolean).join(' · ') || 'no details yet'));
+    const controls = el('div', 'controls icon-row');
+    if (p.email) controls.append(iconBtn('\u2709', 'Email ' + p.name, () => doAction({ kind: 'email', to: p.email, name: p.name })));
+    if (p.phone) {
+      controls.append(iconBtn('\u{1F4AC}', 'WhatsApp ' + p.name, () => doAction({ kind: 'whatsapp', to: p.phone, name: p.name })));
+      controls.append(iconBtn('\u{1F4DE}', 'Call ' + p.name, () => doAction({ kind: 'call', to: p.phone, name: p.name })));
+    }
+    controls.append(iconBtn('\u22EF', 'Edit ' + p.name, () => editPerson(p)));
+    card.append(left, controls);
+    frag.append(card);
+  }
+  pl.replaceChildren(frag);
+}
+
+function act_open(a) { doAction({ kind: 'open', app: a }); }
+
+function iconBtn(glyph, label, onClick) {
+  const b = btn(glyph, onClick, 'btn btn-icon');
+  b.setAttribute('aria-label', label);
+  b.title = label;
+  return b;
+}
+
+async function doAction(a) {
+  try {
+    const msg = await runAction(a);
+    if (msg) toast(msg);
+  } catch (err) {
+    toast(err.message, true);
+  }
+}
+
+async function removeAppPrompt(a) {
+  if (await confirmSheet('Remove app', `Take ${a.name} off this list? It does not uninstall anything.`, 'Remove')) {
+    actions.removeApp(a.id);
+    renderApps();
+  }
+}
+
+async function addApp() {
+  const unused = actions.APP_CATALOG.filter((c) =>
+    !actions.apps().some((a) => a.id === c.id) && (!c.ios || actions.platform() === 'ios'));
+
+  const extra = el('div', 'sheet-extra');
+  if (unused.length) {
+    extra.append(el('div', 'field-label', 'Or pick a known one'));
+    const row = el('div', 'chip-row');
+    for (const c of unused) {
+      row.append(btn(`${c.emoji} ${c.name}`, () => {
+        document.querySelector('.sheet-backdrop')?.remove();
+        actions.addApp(c);
+        renderApps();
+        toast(`${c.name} added.`);
+      }, 'chip'));
+    }
+    extra.append(row);
+  }
+  extra.append(el('p', 'muted small',
+    'A custom app needs its link. An https address opens the app when it claims that link; a scheme like spotify: or myapp:// works too. Long-press a tile to remove it.'));
+
+  const v = await sheet({
+    title: 'Add an app',
+    fields: [
+      { name: 'name', label: 'Name', value: '', placeholder: 'Telegram' },
+      { name: 'emoji', label: 'Icon', value: '\u{1F4F2}' },
+      { name: 'url', label: 'Link or scheme', value: '', placeholder: 'https://web.telegram.org/' },
+    ],
+    extra,
+    submitLabel: 'Add',
+  });
+  if (!v || !v.name || !v.url) return;
+  actions.addApp(v);
+  renderApps();
+}
+
+async function editPerson(existing) {
+  const v = await sheet({
+    title: existing ? existing.name : 'Add someone',
+    fields: [
+      { name: 'name', label: 'Name', value: existing?.name || '', required: true },
+      { name: 'email', label: 'Email', type: 'email', value: existing?.email || '' },
+      { name: 'phone', label: 'Phone', type: 'tel', value: existing?.phone || '',
+        hint: 'Include the country code, like +971 50 123 4567, so WhatsApp and calls work.' },
+    ],
+    extra: existing
+      ? btn('Remove', async () => {
+          document.querySelector('.sheet-backdrop')?.remove();
+          if (await confirmSheet('Remove person', `Remove ${existing.name}?`, 'Remove')) {
+            actions.removePerson(existing.id);
+            renderApps();
+          }
+        }, 'danger')
+      : undefined,
+    submitLabel: 'Save',
+  });
+  if (!v) return;
+  if (existing) actions.updatePerson(existing.id, v);
+  else actions.addPerson(v);
+  renderApps();
+}
+
 // ---------- settings ----------
 function fillSettings() {
   const f = $('#settings-form');
@@ -802,6 +1052,32 @@ async function testConnection(s) {
     return `Connected to "${cfg.location_name}" running Home Assistant ${cfg.version}.`;
   } finally {
     ha.configure({ settings: prev, demo: !prev.url });
+  }
+}
+
+async function findNotifyTarget() {
+  const out = $('#test-result');
+  out.textContent = 'Looking...';
+  const draft = readSettings();
+  ha.configure({ settings: draft, demo: !draft.url });
+  try {
+    const targets = await ha.listNotifyTargets();
+    if (!targets.length) {
+      out.textContent = 'No notify entities found. Add the SMTP integration in Home Assistant and give it a recipient, then try again.';
+      return;
+    }
+    ha.configure({ settings: state.settings, demo: !state.settings.url });
+    const v = await sheet({
+      title: 'Hub email target',
+      fields: [{ name: 'notifyEntity', label: 'Notify entity', type: 'select', value: draft.notifyEntity, options: targets.map((t) => ({ value: t.id, label: t.name })) }],
+    });
+    if (!v) return;
+    $('#settings-form').elements.notifyEntity.value = v.notifyEntity;
+    out.textContent = 'Chosen. Tap Save to keep it.';
+  } catch (err) {
+    out.textContent = ha.explain(err);
+  } finally {
+    ha.configure({ settings: state.settings, demo: !state.settings.url });
   }
 }
 
@@ -896,10 +1172,14 @@ function show(view) {
   state.view = view;
   for (const v of $$('.view')) v.hidden = v.id !== `view-${view}`;
   for (const b of $$('.tabbar button')) b.classList.toggle('active', b.dataset.view === view);
+  // The page is the scroller and it is shared by every tab, so a tall list left
+  // behind would land the next tab halfway down itself.
+  if (view !== 'chat') window.scrollTo(0, 0);
   if (view === 'devices') refresh();
   if (view === 'chat') { renderAgentStrip(); renderMessages(); }
   if (view === 'skills') renderSkills();
   if (view === 'goals') renderGoals();
+  if (view === 'apps') renderApps();
 }
 
 function startTimers() {
@@ -937,6 +1217,10 @@ function boot() {
   $('#rec-cancel').onclick = () => { skills.cancelRecording(); renderRecBar(); };
   $('#btn-skill-add').onclick = newSkill;
 
+  $('#btn-app-add').onclick = addApp;
+  $('#btn-person-add').onclick = () => editPerson(null);
+  $('#btn-doc-new').onclick = () => doAction({ kind: 'doc', title: '' });
+
   $('#btn-goal-add').onclick = newGoal;
   $('#btn-reminder-add').onclick = newReminder;
 
@@ -956,6 +1240,7 @@ function boot() {
     catch (err) { out.textContent = ha.explain(err); }
   };
   $('#btn-find-todo').onclick = findTodoList;
+  $('#btn-find-notify').onclick = findNotifyTarget;
   $('#btn-ws-new').onclick = () => {
     $('#settings-form').elements.workspace.value = team.newWorkspaceKey();
     $('#team-result').textContent = 'New key generated. Tap Save, then share it with the people you want in this workspace.';

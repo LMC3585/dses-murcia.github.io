@@ -92,6 +92,30 @@
       <div id="goal-list"></div>
     </section>
 
+    <!-- Apps, people, documents -->
+    <section id="view-apps" class="view" hidden>
+      <p class="muted small">Jarvis hands these to your phone, which opens the right app. It cannot
+        tap buttons inside that app for you &mdash; no website can.</p>
+
+      <div class="row-between">
+        <h2 class="section-title">Apps</h2>
+        <button type="button" id="btn-app-add" class="btn">Add</button>
+      </div>
+      <div id="app-grid" class="app-grid"></div>
+
+      <div class="row-between spaced">
+        <h2 class="section-title">People</h2>
+        <button type="button" id="btn-person-add" class="btn">Add</button>
+      </div>
+      <div id="people-list"></div>
+
+      <div class="row-between spaced">
+        <h2 class="section-title">Documents</h2>
+        <button type="button" id="btn-doc-new" class="btn accent">New</button>
+      </div>
+      <p class="muted small">Writes a real Word file and hands it to your phone to open or share.</p>
+    </section>
+
     <!-- Settings -->
     <section id="view-settings" class="view" hidden>
       <form id="settings-form" class="settings">
@@ -113,6 +137,12 @@
         <label>Reminder to-do list (optional)
           <input name="todoEntity" type="text" placeholder="e.g. todo.shopping_list">
           <small>Reminders sent here are held by Home Assistant, so they still fire when this app is closed. <button type="button" id="btn-find-todo" class="link-btn">Find mine</button></small>
+        </label>
+        <label>Send email through the hub (optional)
+          <input name="notifyEntity" type="text" placeholder="e.g. notify.lovely_email">
+          <small>A Home Assistant notify entity. This is the only way Jarvis can send mail without
+            you tapping send. The recipient is fixed by the SMTP integration, not chosen per message.
+            <button type="button" id="btn-find-notify" class="link-btn">Find mine</button></small>
         </label>
         <label>Language
           <input name="language" type="text" placeholder="en">
@@ -179,6 +209,7 @@
     <button data-view="chat">&#x1F4AC;<span>Jarvis</span></button>
     <button data-view="skills">&#x2728;<span>Skills</span></button>
     <button data-view="goals">&#x1F3AF;<span>Goals</span></button>
+    <button data-view="apps">&#x1F4F2;<span>Apps</span></button>
     <button data-view="settings">&#x2699;<span>Settings</span></button>
   </nav>
 

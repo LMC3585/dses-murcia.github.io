@@ -74,9 +74,10 @@ export function match(text) {
   return best?.skill || null;
 }
 
-export function describeStep(step) {
+export function describeStep(step, describeAction) {
   if (step.kind === 'wait') return `Wait ${step.seconds}s`;
   if (step.kind === 'say') return `Say "${step.text}"`;
+  if (step.kind === 'action') return describeAction ? describeAction(step.action) : step.action?.kind || 'action';
   const target = Array.isArray(step.entity_id) ? step.entity_id.join(', ') : step.entity_id || '';
   const extras = Object.entries(step.data || {})
     .map(([k, v]) => `${k}=${v}`)
@@ -86,7 +87,7 @@ export function describeStep(step) {
 
 /* Run the steps in order. onProgress(index, step) lets the UI show where it is;
  * speak(text) handles "say" steps. A failing step stops the run and reports which one. */
-export async function run(skill, { onProgress, speak } = {}) {
+export async function run(skill, { onProgress, speak, runAction } = {}) {
   let i = 0;
   for (const step of skill.steps) {
     onProgress?.(i, step);
@@ -95,6 +96,9 @@ export async function run(skill, { onProgress, speak } = {}) {
         await new Promise((r) => setTimeout(r, Math.min(Number(step.seconds) || 0, 300) * 1000));
       } else if (step.kind === 'say') {
         speak?.(step.text);
+      } else if (step.kind === 'action') {
+        if (!runAction) throw new Error('no action runner available');
+        await runAction(step.action);
       } else {
         await callService(step.domain, step.service, { entity_id: step.entity_id, ...(step.data || {}) });
       }
@@ -163,5 +167,13 @@ function isStep(s) {
   if (!s || typeof s !== 'object') return false;
   if (s.kind === 'wait') return Number.isFinite(Number(s.seconds));
   if (s.kind === 'say') return typeof s.text === 'string';
+  if (s.kind === 'action') return Boolean(s.action && typeof s.action.kind === 'string');
   return typeof s.domain === 'string' && typeof s.service === 'string';
+}
+
+/* Opening an app sends the phone to that app, so anything after it in a skill
+ * may never run. The editor warns when such a step is not last. */
+export function leavesTheApp(step) {
+  return step?.kind === 'action'
+    && ['open', 'email', 'sms', 'whatsapp', 'call', 'maps', 'shortcut'].includes(step.action?.kind);
 }

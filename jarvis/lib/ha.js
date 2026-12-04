@@ -90,6 +90,19 @@ export async function addTodo(entityId, item, dueISO, description) {
   return callService('todo', 'add_item', data);
 }
 
+/* Home Assistant's SMTP integration creates one notify entity per recipient
+ * (YAML recipients were removed), so this is the list of places the hub can
+ * actually send to. */
+export async function listNotifyTargets() {
+  if (ctx.demo) return [{ id: 'notify.demo_email', name: 'Demo email (demo)' }];
+  try {
+    const all = await ha('/api/states');
+    return all
+      .filter((e) => e.entity_id.startsWith('notify.'))
+      .map((e) => ({ id: e.entity_id, name: e.attributes.friendly_name || e.entity_id }));
+  } catch { return []; }
+}
+
 export async function converse(text, { agentId, conversationId, language } = {}) {
   if (ctx.demo) return { reply: demoConverse(text), conversationId: conversationId || 'demo' };
   const body = { text, language: language || ctx.settings.language || 'en' };
