@@ -1,6 +1,13 @@
-/* Jarvis service worker: caches the app shell only. Home Assistant API calls are never cached. */
-const CACHE = 'jarvis-shell-v1';
-const SHELL = ['./', './index.html', './app.js', './style.css', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
+/* Jarvis service worker: caches the app shell only.
+ * Home Assistant and Supabase calls are cross-origin and never cached. */
+const CACHE = 'jarvis-shell-v3';
+const SHELL = [
+  './', './index.html', './app.js', './style.css', './manifest.webmanifest',
+  './lib/store.js', './lib/ha.js', './lib/demo.js', './lib/ui.js',
+  './lib/agents.js', './lib/skills.js', './lib/goals.js', './lib/team.js',
+  './lib/actions.js', './lib/docx.js',
+  './icons/icon-192.png', './icons/icon-512.png',
+];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

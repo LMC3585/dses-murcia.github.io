@@ -148,7 +148,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
 /* Tab bar */
 .tabbar {
   position: fixed; bottom: 0; left: 0; right: 0; z-index: 5;
-  display: grid; grid-template-columns: repeat(3, 1fr);
+  display: grid; grid-auto-flow: column; grid-auto-columns: 1fr;
   padding-bottom: env(safe-area-inset-bottom);
   background: rgba(11, 16, 32, 0.92); backdrop-filter: blur(10px);
   border-top: 1px solid var(--line);
@@ -166,3 +166,162 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
   background: var(--panel-2); border: 1px solid var(--line); font-size: 14px;
 }
 .toast.error { border-color: var(--red); color: var(--red); }
+
+/* ---------- shared layout ---------- */
+.row-between { display: flex; align-items: center; gap: 10px; justify-content: space-between; }
+.row-actions { display: flex; gap: 8px; flex-shrink: 0; }
+.section-title { font-size: 13px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); margin: 0; }
+.stack { display: flex; flex-direction: column; gap: 8px; }
+.stack > button { width: 100%; min-height: var(--tap); }
+.empty-note { padding: 18px 2px; }
+.link-btn {
+  background: none; border: 0; padding: 0; color: var(--cyan);
+  text-decoration: underline; font-size: inherit; cursor: pointer;
+}
+.scope-note {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 9px 12px; border-radius: 10px; font-size: 13px;
+  background: var(--panel); border: 1px solid var(--line); color: var(--muted);
+}
+.scope-note.warn { border-color: var(--amber); color: var(--amber); }
+
+/* ---------- recorder ---------- */
+.rec-bar {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 10px 12px; border-radius: 10px;
+  background: rgba(255, 90, 106, 0.12); border: 1px solid var(--red); color: var(--red);
+  font-size: 14px;
+}
+.rec-bar .btn { margin-left: auto; }
+.rec-bar .btn + .btn { margin-left: 0; }
+.rec-dot {
+  width: 10px; height: 10px; border-radius: 50%; background: var(--red);
+  animation: blink 1.2s ease-in-out infinite; flex-shrink: 0;
+}
+@keyframes blink { 50% { opacity: 0.25; } }
+
+/* ---------- agent strip ---------- */
+.agent-strip { display: flex; align-items: center; gap: 8px; }
+.agent-chips {
+  display: flex; gap: 8px; overflow-x: auto; flex: 1;
+  padding-bottom: 4px; scrollbar-width: none;
+}
+.agent-chips::-webkit-scrollbar { display: none; }
+.chip {
+  flex-shrink: 0; min-height: 38px; padding: 0 14px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--panel); color: var(--text); font-size: 14px;
+}
+.chip.active { border-color: var(--cyan); color: var(--cyan); background: var(--cyan-dim); }
+.chip-add { width: 38px; padding: 0; font-size: 20px; color: var(--muted); }
+.chip-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.small-icon { width: 38px; height: 38px; font-size: 16px; flex-shrink: 0; }
+.agent-role {
+  padding: 8px 12px; border-radius: 10px;
+  background: var(--panel); border: 1px dashed var(--line);
+}
+
+/* ---------- cards: skills, goals, reminders ---------- */
+.card.due { border-color: var(--amber); }
+.card.done .name { opacity: 0.5; text-decoration: line-through; }
+.card .name input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--cyan); flex-shrink: 0; }
+.goal-log {
+  margin-top: 6px; padding: 8px 10px; border-radius: 8px; font-size: 13px;
+  background: var(--panel-2); color: var(--muted);
+}
+.skill-card .controls { flex-shrink: 0; }
+
+/* ---------- bottom sheet ---------- */
+.sheet-backdrop {
+  position: fixed; inset: 0; z-index: 20;
+  background: rgba(4, 8, 18, 0.72); backdrop-filter: blur(3px);
+  display: flex; align-items: flex-end; justify-content: center;
+}
+.sheet {
+  width: 100%; max-width: 560px; max-height: 88vh;
+  display: flex; flex-direction: column;
+  padding: 18px 16px calc(18px + env(safe-area-inset-bottom));
+  border-radius: 18px 18px 0 0;
+  background: var(--bg); border: 1px solid var(--line); border-bottom: 0;
+  animation: rise 0.18s ease-out;
+}
+@keyframes rise { from { transform: translateY(14px); opacity: 0.4; } }
+.sheet-title { margin: 0 0 14px; font-size: 17px; }
+.sheet-body { overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
+.sheet-extra { display: flex; flex-direction: column; gap: 10px; }
+.sheet-actions { display: flex; gap: 10px; margin-top: 16px; }
+.sheet-actions button { flex: 1; min-height: var(--tap); border-radius: 12px; border: 1px solid var(--line); }
+.field { display: flex; flex-direction: column; gap: 6px; font-size: 14px; color: var(--muted); }
+.field.row { flex-direction: row; align-items: center; gap: 10px; color: var(--text); }
+.field-label { font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.field input[type="text"], .field input[type="number"], .field input[type="url"],
+.field input[type="password"], .field input[type="datetime-local"], .field select, .field textarea {
+  width: 100%; padding: 12px; border-radius: 10px; font-size: 16px; font-family: inherit;
+  border: 1px solid var(--line); background: var(--panel); color: var(--text);
+}
+.field input[type="checkbox"] { width: 22px; height: 22px; accent-color: var(--cyan); }
+.field textarea { resize: vertical; min-height: 72px; }
+
+/* ---------- scope & step lists ---------- */
+.scope-list {
+  max-height: 44vh; overflow-y: auto;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--panel);
+}
+.scope-row {
+  display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center;
+  padding: 11px 12px; border-bottom: 1px solid var(--line); font-size: 14px;
+}
+.scope-row:last-child { border-bottom: 0; }
+.scope-row input { width: 22px; height: 22px; accent-color: var(--cyan); }
+.scope-row span:last-child { font-size: 11px; opacity: 0.7; }
+.step-list {
+  border: 1px solid var(--line); border-radius: 10px; background: var(--panel);
+  max-height: 32vh; overflow-y: auto;
+}
+.step-row {
+  display: flex; gap: 10px; align-items: baseline;
+  padding: 9px 12px; border-bottom: 1px solid var(--line); font-size: 13px;
+}
+.step-row:last-child { border-bottom: 0; }
+.step-num {
+  flex-shrink: 0; width: 20px; height: 20px; border-radius: 50%;
+  display: inline-grid; place-items: center; font-size: 11px;
+  background: var(--panel-2); color: var(--muted);
+}
+
+/* ---------- settings extras ---------- */
+.help label { display: flex; flex-direction: column; gap: 6px; font-size: 14px; color: var(--muted); margin-top: 12px; }
+.help input[type="url"], .help input[type="password"] {
+  height: var(--tap); padding: 0 12px; border-radius: 10px; font-size: 16px;
+  border: 1px solid var(--line); background: var(--panel); color: var(--text);
+}
+.help .actions { margin-top: 12px; }
+.tabbar button { font-size: 18px; }
+.tabbar button span { font-size: 10px; }
+.row-between.spaced { margin-top: 22px; }
+
+/* The chat form is sticky, so it floats over the end of the thread. Reserve a
+   form's worth of space under the last message so nothing hides behind it. */
+.messages { padding-bottom: calc(var(--tap) + 24px); }
+.goal-log {
+  display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden;
+}
+
+/* ---------- apps, people, documents ---------- */
+.app-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.app-tile {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  aspect-ratio: 1; padding: 6px; border-radius: 16px;
+  background: var(--panel); border: 1px solid var(--line); color: var(--text);
+}
+.app-tile:active { border-color: var(--cyan); background: var(--cyan-dim); }
+.app-emoji { font-size: 26px; line-height: 1; }
+.app-name { font-size: 11px; text-align: center; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.step-warn {
+  margin-left: auto; flex-shrink: 0; font-size: 10px; letter-spacing: 0.04em; text-transform: uppercase;
+  color: var(--amber); border: 1px solid var(--amber); border-radius: 999px; padding: 1px 6px;
+}
+/* Four actions beside a name only fit if they are square. */
+.btn-icon { min-width: 40px; padding: 0; font-size: 15px; }
+.icon-row { gap: 6px; }
+/* Six tabs: the longest label is "Settings", so give it room to sit on one line. */
+.tabbar button span { font-size: 9px; letter-spacing: 0; max-width: 100%; overflow: hidden; }

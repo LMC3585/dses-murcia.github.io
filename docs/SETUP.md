@@ -101,6 +101,22 @@ internet is down:
 Every device you add in HA shows up in the app automatically. Tap the star on the ones you use
 most and they pin to the top.
 
+## Step 5b: agents, skills, goals and sharing
+
+Once devices work, the rest of the app is worth ten minutes:
+
+- **Agents** — give each room or job its own bot, with its own conversation and its
+  own set of devices. Jarvis tab, chips along the top.
+- **Skills** — tap **Record**, use the Devices tab as normal, save what you did as a
+  skill, then run it by saying its trigger phrase.
+- **Reminders** — set a to-do list in Settings first, or they live on the phone and
+  only alert while the app is open.
+- **Team workspace** — optional Supabase sync of agents and skills across phones.
+
+Each feature's real limits are written out in
+[AGENTS-SKILLS-GOALS.md](AGENTS-SKILLS-GOALS.md). Read the reminders and team
+workspace sections before relying on either.
+
 ## Step 6 (optional): n8n for everything that is not a device
 
 Import `hub/n8n/jarvis-command.workflow.json` and follow `hub/n8n/README.md`. Branch off the

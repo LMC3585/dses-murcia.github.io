@@ -7,6 +7,10 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Jarvis">
+  <!-- Your Home Assistant token lives in this page's storage, so nothing third-party
+       is allowed to run here. connect-src stays open: you choose the hub address. -->
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src *; base-uri 'none'; form-action 'none'; object-src 'none'">
   <title>Jarvis</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icons/icon-192.png">
@@ -28,20 +32,88 @@
   <main>
     <!-- Devices -->
     <section id="view-devices" class="view">
-      <input id="search" class="search" type="search" placeholder="Search devices" autocomplete="off">
+      <div id="rec-bar" class="rec-bar" hidden>
+        <span class="rec-dot" aria-hidden="true"></span>
+        <span id="rec-count">Recording — 0 steps</span>
+        <button type="button" id="rec-save" class="btn accent">Save as skill</button>
+        <button type="button" id="rec-cancel" class="btn">Cancel</button>
+      </div>
+      <div class="row-between">
+        <input id="search" class="search" type="search" placeholder="Search devices" autocomplete="off">
+      </div>
+      <div id="scope-note" class="scope-note" hidden></div>
       <div id="device-list"></div>
       <p id="devices-empty" class="muted" hidden>No devices yet. Connect Home Assistant in Settings.</p>
     </section>
 
-    <!-- Chat / voice -->
+    <!-- Jarvis / agents -->
     <section id="view-chat" class="view" hidden>
+      <div class="agent-strip" role="tablist" aria-label="Agents">
+        <div id="agent-chips" class="agent-chips"></div>
+        <button type="button" id="btn-agents" class="icon-btn small-icon" title="Manage agents" aria-label="Manage agents">&#x2699;</button>
+      </div>
+      <div id="agent-role" class="agent-role muted small" hidden></div>
       <div id="messages" class="messages" aria-live="polite"></div>
       <form id="chat-form" class="chat-form">
         <input id="chat-input" type="text" placeholder="Ask Jarvis or give a command" autocomplete="off">
-        <button id="btn-mic" type="button" class="mic" aria-label="Speak" title="Hold to speak">&#x1F399;</button>
+        <button id="btn-mic" type="button" class="mic" aria-label="Speak" title="Tap to speak">&#x1F399;</button>
         <button type="submit" class="send" aria-label="Send">&#x27A4;</button>
       </form>
       <p id="mic-hint" class="muted small" hidden>Voice input is not supported in this browser. Chrome on Android works best.</p>
+    </section>
+
+    <!-- Skills -->
+    <section id="view-skills" class="view" hidden>
+      <div class="row-between">
+        <h2 class="section-title">Skills</h2>
+        <div class="row-actions">
+          <button type="button" id="btn-record" class="btn accent">Record</button>
+          <button type="button" id="btn-skill-add" class="btn">New</button>
+        </div>
+      </div>
+      <p class="muted small">A skill is a saved sequence of real device actions. Say or type a trigger phrase in the Jarvis tab and it runs.</p>
+      <div id="skill-list"></div>
+    </section>
+
+    <!-- Goals & reminders -->
+    <section id="view-goals" class="view" hidden>
+      <div class="row-between">
+        <h2 class="section-title">Reminders</h2>
+        <button type="button" id="btn-reminder-add" class="btn">New</button>
+      </div>
+      <div id="reminder-where" class="scope-note"></div>
+      <div id="reminder-list"></div>
+
+      <div class="row-between spaced">
+        <h2 class="section-title">Ongoing goals</h2>
+        <button type="button" id="btn-goal-add" class="btn">New</button>
+      </div>
+      <p class="muted small">A goal is something Jarvis keeps an eye on. Check in from here any time; for unattended check-ins see the Routine recipe in the repo.</p>
+      <div id="goal-list"></div>
+    </section>
+
+    <!-- Apps, people, documents -->
+    <section id="view-apps" class="view" hidden>
+      <p class="muted small">Jarvis hands these to your phone, which opens the right app. It cannot
+        tap buttons inside that app for you &mdash; no website can.</p>
+
+      <div class="row-between">
+        <h2 class="section-title">Apps</h2>
+        <button type="button" id="btn-app-add" class="btn">Add</button>
+      </div>
+      <div id="app-grid" class="app-grid"></div>
+
+      <div class="row-between spaced">
+        <h2 class="section-title">People</h2>
+        <button type="button" id="btn-person-add" class="btn">Add</button>
+      </div>
+      <div id="people-list"></div>
+
+      <div class="row-between spaced">
+        <h2 class="section-title">Documents</h2>
+        <button type="button" id="btn-doc-new" class="btn accent">New</button>
+      </div>
+      <p class="muted small">Writes a real Word file and hands it to your phone to open or share.</p>
     </section>
 
     <!-- Settings -->
@@ -58,9 +130,19 @@
           <input name="token" type="password" placeholder="Paste token from your HA profile" autocomplete="off">
           <small>Stored only in this phone's browser. Create it in Home Assistant: Profile &rarr; Security &rarr; Long-lived access tokens.</small>
         </label>
-        <label>Conversation agent id (optional)
+        <label>Default conversation agent id (optional)
           <input name="agentId" type="text" placeholder="e.g. conversation.claude">
-          <small>Leave empty to use the default Assist agent.</small>
+          <small>Used by agents that do not set their own. Leave empty for the default Assist agent.</small>
+        </label>
+        <label>Reminder to-do list (optional)
+          <input name="todoEntity" type="text" placeholder="e.g. todo.shopping_list">
+          <small>Reminders sent here are held by Home Assistant, so they still fire when this app is closed. <button type="button" id="btn-find-todo" class="link-btn">Find mine</button></small>
+        </label>
+        <label>Send email through the hub (optional)
+          <input name="notifyEntity" type="text" placeholder="e.g. notify.lovely_email">
+          <small>A Home Assistant notify entity. This is the only way Jarvis can send mail without
+            you tapping send. The recipient is fixed by the SMTP integration, not chosen per message.
+            <button type="button" id="btn-find-notify" class="link-btn">Find mine</button></small>
         </label>
         <label>Language
           <input name="language" type="text" placeholder="en">
@@ -68,20 +150,56 @@
         <label class="row">
           <input name="speak" type="checkbox"> Read replies out loud
         </label>
+        <label class="row">
+          <input name="scopeDevices" type="checkbox"> Devices tab follows the active agent's scope
+        </label>
         <div class="actions">
           <button type="button" id="btn-test" class="secondary">Test connection</button>
           <button type="submit" class="primary">Save</button>
         </div>
         <p id="test-result" class="muted small"></p>
+
         <details class="help">
           <summary>Connection checklist</summary>
           <ol>
             <li>Home Assistant must be reachable over HTTPS from your phone (Home Assistant Cloud or Tailscale).</li>
             <li>Add this site to <code>http.cors_allowed_origins</code> in <code>configuration.yaml</code> and restart HA.</li>
-            <li>Install the Anthropic integration in HA and enable it as a voice assistant with "Control Home Assistant" on.</li>
+            <li>Install a conversation integration in HA and enable it as a voice assistant with "Control Home Assistant" on.</li>
           </ol>
         </details>
-        <button type="button" id="btn-reset" class="danger">Forget settings on this phone</button>
+
+        <details class="help" id="team-block">
+          <summary>Team workspace (share agents &amp; skills)</summary>
+          <p class="muted small">Off until all three fields are filled. Run <code>supabase/schema.sql</code> in your Supabase project first. The workspace key is a shared password: anyone who has it can read and write everything in the workspace.</p>
+          <label>Supabase project URL
+            <input name="supabaseUrl" type="url" placeholder="https://xxxx.supabase.co" inputmode="url">
+          </label>
+          <label>Supabase anon key
+            <input name="supabaseKey" type="password" placeholder="eyJ..." autocomplete="off">
+          </label>
+          <label>Workspace key
+            <input name="workspace" type="password" placeholder="48 hex characters" autocomplete="off">
+            <small><button type="button" id="btn-ws-new" class="link-btn">Generate a new one</button> &middot; <button type="button" id="btn-ws-show" class="link-btn">Show</button></small>
+          </label>
+          <div class="actions">
+            <button type="button" id="btn-team-test" class="secondary">Test</button>
+            <button type="button" id="btn-team-push" class="secondary">Push mine</button>
+            <button type="button" id="btn-team-pull" class="secondary">Pull theirs</button>
+          </div>
+          <p id="team-result" class="muted small"></p>
+        </details>
+
+        <details class="help">
+          <summary>Backup &amp; restore</summary>
+          <p class="muted small">Agents, skills, goals and reminders as one JSON file. Settings and your token are never included.</p>
+          <div class="actions">
+            <button type="button" id="btn-export" class="secondary">Export</button>
+            <button type="button" id="btn-import" class="secondary">Import</button>
+          </div>
+          <input id="import-file" type="file" accept="application/json,.json" hidden>
+        </details>
+
+        <button type="button" id="btn-reset" class="danger">Forget everything on this phone</button>
       </form>
     </section>
   </main>
@@ -89,10 +207,13 @@
   <nav class="tabbar" aria-label="Sections">
     <button data-view="devices" class="active">&#x26A1;<span>Devices</span></button>
     <button data-view="chat">&#x1F4AC;<span>Jarvis</span></button>
+    <button data-view="skills">&#x2728;<span>Skills</span></button>
+    <button data-view="goals">&#x1F3AF;<span>Goals</span></button>
+    <button data-view="apps">&#x1F4F2;<span>Apps</span></button>
     <button data-view="settings">&#x2699;<span>Settings</span></button>
   </nav>
 
   <div id="toast" class="toast" hidden></div>
-  <script src="./app.js"></script>
+  <script type="module" src="./app.js"></script>
 </body>
 </html>
